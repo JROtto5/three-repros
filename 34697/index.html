@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>#34697 repro</title>
+<html lang="en"><head><meta charset="utf-8"><title>#34697 repro</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js", "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js", "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js" } }
 </script></head>
@@ -18,8 +19,11 @@ or the indices of another pass.</p>
 <a href="?layered">layered (ArrayCamera)</a> · <a href="?noglass">no split</a></p>
 <p id="status">Running…</p>
 <div id="out"></div>
-<script>window.addEventListener('error',e=>{document.getElementById('status').textContent='Error: '+e.message});
-window.addEventListener('unhandledrejection',e=>{document.getElementById('status').textContent='Error: '+(e.reason&&e.reason.message||e.reason)});</script>
+<script>// Show uncaught errors, but keep a hint the repro already wrote (no WebGPU, no timestamp-query).
+function fail(m){const s=document.getElementById('status');if(!s.dataset.hint)s.textContent='Error: '+m}
+function hint(m){const s=document.getElementById('status');s.textContent=m;s.dataset.hint=1;s.style.color='#8a5a00'}
+window.addEventListener('error',e=>fail(e.message));
+window.addEventListener('unhandledrejection',e=>fail(e.reason&&e.reason.message||e.reason));</script>
 <script type="module">
 import * as THREE from 'three';
 import { viewportSharedTexture, screenUV, vec4, reflector } from 'three/tsl';
@@ -37,9 +41,10 @@ GPUCommandEncoder.prototype.beginRenderPass = function ( descriptor ) {
 
 };
 
-if ( ! navigator.gpu ) { document.getElementById( 'status' ).textContent = 'This browser has no WebGPU (try Chrome 113+).'; throw new Error( 'no WebGPU' ); }
+if ( ! navigator.gpu ) { hint( 'This browser has no WebGPU, so the repro can\'t run here. Try Chrome or Edge 113+ on desktop.' ); throw new Error( 'no WebGPU' ); }
 const adapter = await navigator.gpu.requestAdapter();
-if ( ! adapter || ! adapter.features.has( 'timestamp-query' ) ) { document.getElementById( 'status' ).textContent = 'WebGPU adapter without the timestamp-query feature: this repro needs it (Chrome: enable chrome://flags/#enable-webgpu-developer-features).'; throw new Error( 'no timestamp-query' ); }
+if ( ! adapter ) { hint( 'This browser has WebGPU but returned no GPU adapter (the GPU may be blocklisted; see chrome://gpu), so the repro can\'t run here.' ); throw new Error( 'no WebGPU adapter' ); }
+if ( ! adapter.features.has( 'timestamp-query' ) ) { hint( 'This WebGPU adapter has no timestamp-query feature, which the repro needs (Chrome: enable chrome://flags/#enable-webgpu-developer-features).' ); throw new Error( 'no timestamp-query' ); }
 document.getElementById( 'ver' ).textContent = 'r' + THREE.REVISION;
 const device = await adapter.requestDevice( { requiredFeatures: [ 'timestamp-query', 'core-features-and-limits' ].filter( f => adapter.features.has( f ) ) } );
 const renderer = new THREE.WebGPURenderer( { trackTimestamp: ! new URLSearchParams( location.search ).has( 'nots' ), device } );
